@@ -1,16 +1,18 @@
 'use client';
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { User, UserDraft } from '@/types/user';
+import type { User } from '@/types/user';
+import { userDraftSchema, type UserDraftInput } from '@/schemas/user.schema';
+import type { ActionResult } from '@/types/action';
 
-interface Props {
+interface UserFormProps {
   open: boolean;
   initial: User | null;
-  onSubmit: (draft: UserDraft) => Promise<void>;
+  onSubmit: (draft: UserDraftInput) => Promise<ActionResult>;
   onClose: () => void;
 }
 
-const EMPTY: UserDraft = {
+const EMPTY: UserDraftInput = {
   firstName: '',
   lastName: '',
   age: 18,
@@ -21,9 +23,10 @@ const EMPTY: UserDraft = {
   role: 'user',
 };
 
-export function UserForm({ open, initial, onSubmit, onClose }: Props) {
-  const [draft, setDraft] = useState<UserDraft>(EMPTY);
+export function UserForm({ open, initial, onSubmit, onClose }: UserFormProps) {
+  const [draft, setDraft] = useState<UserDraftInput>(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -43,29 +46,51 @@ export function UserForm({ open, initial, onSubmit, onClose }: Props) {
         setDraft(EMPTY);
       }
       setErrors({});
+      setFormError(null);
     }
   }, [open, initial]);
 
-  const set = <K extends keyof UserDraft>(key: K, value: UserDraft[K]) =>
-    setDraft((prev) => ({ ...prev, [key]: value }));
-
-  const validate = () => {
-    const next: Record<string, string> = {};
-    if (!draft.firstName.trim()) next.firstName = 'Введите имя';
-    if (!draft.lastName.trim()) next.lastName = 'Введите фамилию';
-    if (!/^\S+@\S+\.\S+$/.test(draft.email)) next.email = 'Некорректный email';
-    if (draft.age <= 0 || draft.age > 120) next.age = 'Возраст 1–120';
-    setErrors(next);
-    return Object.keys(next).length === 0;
-  };
+  const set = <K extends keyof UserDraftInput>(
+    key: K,
+    value: UserDraftInput[K],
+  ) => setDraft((prev) => ({ ...prev, [key]: value }));
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!validate() || submitting) return;
+    if (submitting) return;
+
+    setFormError(null);
+
+    const parsed = userDraftSchema.safeParse(draft);
+    if (!parsed.success) {
+      const fieldErrors = parsed.error.flatten().fieldErrors;
+      const next: Record<string, string> = {};
+      for (const [key, messages] of Object.entries(fieldErrors)) {
+        if (messages && messages.length > 0) next[key] = messages[0];
+      }
+      setErrors(next);
+      return;
+    }
+
+    setErrors({});
     setSubmitting(true);
+
     try {
-      await onSubmit(draft);
-      onClose();
+      const result = await onSubmit(parsed.data);
+      if (result.ok) {
+        onClose();
+        return;
+      }
+
+      if (result.kind === 'validation') {
+        const next: Record<string, string> = {};
+        for (const [key, messages] of Object.entries(result.fieldErrors)) {
+          if (messages && messages.length > 0) next[key] = messages[0];
+        }
+        setErrors(next);
+      } else {
+        setFormError(result.message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -107,12 +132,12 @@ export function UserForm({ open, initial, onSubmit, onClose }: Props) {
                 onChange={(e) => set('age', Number(e.target.value))}
               />
             </Field>
-            <Field label="Пол">
+            <Field label="Пол" error={errors.gender}>
               <select
                 className="select select-bordered w-full"
                 value={draft.gender}
                 onChange={(e) =>
-                  set('gender', e.target.value as UserDraft['gender'])
+                  set('gender', e.target.value as UserDraftInput['gender'])
                 }
               >
                 <option value="male">Мужской</option>
@@ -129,7 +154,7 @@ export function UserForm({ open, initial, onSubmit, onClose }: Props) {
             />
           </Field>
 
-          <Field label="Телефон">
+          <Field label="Телефон" error={errors.phone}>
             <input
               className="input input-bordered w-full"
               value={draft.phone}
@@ -137,21 +162,25 @@ export function UserForm({ open, initial, onSubmit, onClose }: Props) {
             />
           </Field>
 
-          <Field label="Роль">
+          <Field label="Роль" error={errors.role}>
             <input
               className="input input-bordered w-full"
-              value={draft.role ?? ''}
+              value={draft.role}
               onChange={(e) => set('role', e.target.value)}
             />
           </Field>
 
-          <Field label="Аватар (URL)">
+          <Field label="Аватар (URL)" error={errors.image}>
             <input
               className="input input-bordered w-full"
-              value={draft.image ?? ''}
+              value={draft.image}
               onChange={(e) => set('image', e.target.value)}
             />
           </Field>
+
+          {formError && (
+            <div className="alert alert-error text-sm">{formError}</div>
+          )}
 
           <div className="modal-action">
             <button

@@ -2,18 +2,22 @@
 
 import Link from 'next/link';
 import type { User } from '@/types/user';
-import { useUIStore } from '@/stores/ui-store-provider';
 
-export function UserCard({ user }: { user: User }) {
-  const openEditForm = useUIStore((s) => s.openEditForm);
-  const setPendingDelete = useUIStore((s) => s.setPendingDelete);
+interface UserCardProps {
+  user: User;
+  role: 'user' | 'admin' | null;
+  onEdit: (user: User) => void;
+  onDelete: (user: User) => void;
+}
 
+export function UserCard({ user, role, onEdit, onDelete }: UserCardProps) {
   const fullName = `${user.firstName} ${user.lastName}`;
   const avatar =
     user.image ||
-    `https://ui-avatars.com/api/?name=${encodeURIComponent(
-      fullName,
-    )}&background=random`;
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(fullName)}&background=random`;
+
+  const canEdit = role === 'user' || role === 'admin';
+  const canDelete = role === 'admin';
 
   return (
     <div className="card bg-base-100 shadow-md transition-shadow hover:shadow-lg">
@@ -30,6 +34,7 @@ export function UserCard({ user }: { user: User }) {
         >
           {fullName}
         </Link>
+
         <span className="badge badge-outline">{user.role ?? 'user'}</span>
 
         <div className="mt-2 space-y-0.5 text-sm opacity-80">
@@ -41,30 +46,22 @@ export function UserCard({ user }: { user: User }) {
         </div>
 
         <div className="card-actions mt-3">
-          <button
-            className="btn btn-info btn-outline btn-sm"
-            onClick={() =>
-              openEditForm({
-                id: user.id,
-                firstName: user.firstName,
-                lastName: user.lastName,
-              })
-            }
-          >
-            Изменить
-          </button>
-          <button
-            className="btn btn-error btn-outline btn-sm"
-            onClick={() =>
-              setPendingDelete({
-                id: user.id,
-                firstName: user.firstName,
-                lastName: user.lastName,
-              })
-            }
-          >
-            Удалить
-          </button>
+          {canEdit && (
+            <button
+              className="btn btn-info btn-outline btn-sm"
+              onClick={() => onEdit(user)}
+            >
+              Изменить
+            </button>
+          )}
+          {canDelete && (
+            <button
+              className="btn btn-error btn-outline btn-sm"
+              onClick={() => onDelete(user)}
+            >
+              Удалить
+            </button>
+          )}
         </div>
       </div>
     </div>
